@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mapa Mental - Big Data e Estruturas de Dados</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: url('background.jpg') no-repeat center center fixed;
+            background-size: cover;
+            background-color: black;
+            min-height: 100vh;
+            color: #fff;
+            overflow: hidden;
+        }
+        #canvas-container {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            cursor: grab;
+        }
+        #canvas-container.dragging { cursor: grabbing; }
+        #mindmap {
+            position: absolute;
+            transform-origin: 0 0;
+        }
+        svg#lines {
+            position: absolute;
+            top: 0; left: 0;
+            width: 6000px;
+            height: 4000px;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .header {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            z-index: 100;
+            text-align: center;
+            padding: 12px 0 8px;
+            background: linear-gradient(180deg, rgba(5, 4, 4, 0.95) 0%, rgba(15,12,41,0) 100%);
+            pointer-events: none;
+        }
+        .header h1 {
+            font-size: 1.4em;
+            letter-spacing: 2px;
+            color: #e0e0ff;
+            text-shadow: 0 0 20px rgba(252, 252, 252, 0.5);
+        }
+        .header p { font-size: 0.8em; color: #aaa; margin-top: 4px; }
+        .controls {
+            position: fixed;
+            top: 15px;
+            right: 15px;
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .controls button {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: #fff;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.8em;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+            white-space: nowrap;
+        }
+        .controls button:hover {
+            background: rgba(255,255,255,0.25);
+            border-color: rgba(255,255,255,0.4);
+        }
+        .node {
+            position: absolute;
+            border-radius: 14px;
+            cursor: pointer;
+            transition: transform 0.25s ease, box-shadow 0.25s ease, opacity 0.4s ease;
+            font-weight: 500;
+            user-select: none;
+            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            white-space: nowrap;
+            opacity: 1;
+        }
+        .node:hover { transform: scale(1.08) !important; z-index: 50; }
+        .node.hidden-node { opacity: 0; pointer-events: none; transform: scale(0.5); }
+        .node .indicator {
+            position: absolute;
+            bottom: -5px; right: -5px;
+            width: 18px; height: 18px;
+            background: #fff; color: #333;
+            border-radius: 50%;
+            font-size: 12px; font-weight: bold;
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            transition: all 0.3s ease;
+            line-height: 1;
+        }
+        .node.expanded .indicator { background: #ff6b6b; color: #fff; }
+        .node .tip {
+            position: absolute;
+            bottom: calc(100% + 8px);
+            left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.88); color: #fff;
+            padding: 5px 10px; border-radius: 6px;
+            font-size: 0.7em; white-space: nowrap;
+            opacity: 0; pointer-events: none;
+            transition: opacity 0.3s ease; z-index: 200;
+        }
+        .node:hover .tip { opacity: 1; }
+        .n-root {
+            background: linear-gradient(135deg, #f5f5f5, #ffffff);
+            color: #000000; font-size: 1.15em;
+            padding: 20px 32px; border-radius: 50%;
+            width: 180px; height: 180px;
+            box-shadow: 0 0 50px rgba(220, 223, 235, 0.6), 0 0 100px rgba(66, 178, 253, 0.3);
+            font-weight: 700; letter-spacing: 1px; line-height: 1.3; z-index: 20;
+        }
+        .n-root:hover { box-shadow: 0 0 70px rgba(102,126,234,0.8), 0 0 120px rgba(118,75,162,0.5); }
+        .n-bigdata {
+            background: linear-gradient(135deg, #f093fb, #f5576c);
+            color: #fff; font-size: 1em; padding: 14px 26px;
+            box-shadow: 0 4px 25px rgba(240,147,251,0.5); font-weight: 600;
+        }
+        .n-estruturas {
+            background: linear-gradient(135deg, #4facfe, #00f2fe);
+            color: #fff; font-size: 1em; padding: 14px 26px;
+            box-shadow: 0 4px 25px rgba(79,172,254,0.5); font-weight: 600;
+        }
+        .n-bd-sub {
+            background: linear-gradient(135deg, #ffecd2, #fcb69f);
+            color: #333; font-size: 0.88em; padding: 10px 20px;
+            box-shadow: 0 3px 15px rgba(252,182,159,0.5);
+        }
+        .n-ed-sub {
+            background: linear-gradient(135deg, #a1c4fd, #c2e9fb);
+            color: #333; font-size: 0.88em; padding: 10px 20px;
+            box-shadow: 0 3px 15px rgba(161,196,253,0.5);
+        }
+        .n-bd-leaf {
+            background: rgba(240,147,251,0.15);
+            border: 1px solid rgba(240,147,251,0.4);
+            color: #f0d0ff; font-size: 0.78em; padding: 7px 14px;
+        }
+        .n-ed-leaf {
+            background: rgba(79,172,254,0.15);
+            border: 1px solid rgba(79,172,254,0.4);
+            color: #c0e8ff; font-size: 0.78em; padding: 7px 14px;
+        }
+        .n-deep {
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: #ddd; font-size: 0.72em; padding: 5px 11px; border-radius: 8px;
+        }
+        .legend {
+            position: fixed; bottom: 15px; left: 15px;
+            background: rgba(0,0,0,0.5); backdrop-filter: blur(10px);
+            padding: 12px 18px; border-radius: 12px;
+            font-size: 0.78em; border: 1px solid rgba(255,255,255,0.1); z-index: 200;
+        }
+        .legend p { margin: 4px 0; color: #ccc; }
+        .legend span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+        .legend .c-root { background: white; }
+        .legend .c-bd { background: linear-gradient(135deg, #f093fb, #f5576c); }
+        .legend .c-ed { background: linear-gradient(135deg, #4facfe, #00f2fe); }
+        .connector { stroke-width: 2; fill: none; opacity: 0.5; transition: opacity 0.4s ease; }
+        .connector.line-hidden { opacity: 0; }
+        .connector.bd-line { stroke: rgba(240,147,251,0.6); }
+        .connector.ed-line { stroke: rgba(79,172,254,0.6); }
+        .connector.root-line { stroke: rgba(150,130,255,0.6); stroke-width: 3; }
+        .zoom-info {
+            position: fixed; bottom: 15px; right: 15px;
+            background: rgba(0,0,0,0.5); backdrop-filter: blur(10px);
+            padding: 8px 14px; border-radius: 8px;
+            font-size: 0.75em; color: #aaa;
+            border: 1px solid rgba(255,255,255,0.1); z-index: 200;
+        }
+    </style>
+</head>
+<body>
+<div class="header">
+    <h1>Mapa Mental: Big Data e Estruturas de Dados</h1>
+    <p>Clique nos nos para expandir/recolher &bull; Arraste para mover &bull; Scroll para zoom</p>
+</div>
+<div class="controls">
+    <button onclick="expandAll()">Expandir Tudo</button>
+    <button onclick="collapseAll()">Recolher Tudo</button>
+    <button onclick="resetView()">Centralizar</button>
+</div>
+<div id="canvas-container">
+    <div id="mindmap">
+        <svg id="lines"></svg>
+    </div>
+</div>
+<div class="legend">
+    <p><span class="c-root"></span> Tema Central</p>
+    <p><span class="c-bd"></span> Big Data</p>
+    <p><span class="c-ed"></span> Estruturas de Dados</p>
+    <p style="margin-top:6px;font-size:0.9em;color:#999;">Clique em + para expandir</p>
+</div>
+<div class="zoom-info" id="zoom-info">Zoom: 100%</div>
+<script>
+var mindmapData = {
+    id: 'root', label: 'Big Data &\nEstruturas\nde Dados', tip: 'Tema central do mapa mental', cls: 'n-root',
+    children: [
+        { id: 'bigdata', label: 'Big Data', tip: 'Grandes volumes de dados', cls: 'n-bigdata', lineClass: 'root-line',
+            children: [
+                { id: 'conceito', label: 'Conceito (5 Vs)', tip: 'As 5 dimensoes do Big Data', cls: 'n-bd-sub', lineClass: 'bd-line',
+                    children: [
+                        { id: 'volume', label: 'Volume', tip: 'Quantidade massiva de dados', cls: 'n-bd-leaf', lineClass: 'bd-line' },
+                        { id: 'velocidade', label: 'Velocidade', tip: 'Rapidez na geracao e processamento', cls: 'n-bd-leaf', lineClass: 'bd-line' },
+                        { id: 'variedade', label: 'Variedade', tip: 'Dados estruturados e nao estruturados', cls: 'n-bd-leaf', lineClass: 'bd-line' },
+                        { id: 'veracidade', label: 'Veracidade', tip: 'Qualidade e confiabilidade dos dados', cls: 'n-bd-leaf', lineClass: 'bd-line' },
+                        { id: 'valor', label: 'Valor', tip: 'Informacoes uteis extraidas dos dados', cls: 'n-bd-leaf', lineClass: 'bd-line' }
+                    ]
+                },
+                { id: 'tecnologias', label: 'Tecnologias', tip: 'Ferramentas e frameworks', cls: 'n-bd-sub', lineClass: 'bd-line',
+                    children: [
+                        { id: 'hadoop', label: 'Hadoop', tip: 'Framework de processamento distribuido', cls: 'n-bd-leaf', lineClass: 'bd-line',
+                            children: [
+                                { id: 'hdfs', label: 'HDFS', tip: 'Sistema de arquivos distribuido', cls: 'n-deep', lineClass: 'bd-line' },
+                                { id: 'mapreduce', label: 'MapReduce', tip: 'Modelo de programacao paralela', cls: 'n-deep', lineClass: 'bd-line' },
+                                { id: 'yarn', label: 'YARN', tip: 'Gerenciador de recursos', cls: 'n-deep', lineClass: 'bd-line' }
+                            ]
+                        },
+                        { id: 'spark', label: 'Apache Spark', tip: 'Processamento em memoria', cls: 'n-bd-leaf', lineClass: 'bd-line',
+                            children: [
+                                { id: 'rdds', label: 'RDDs', tip: 'Resilient Distributed Datasets', cls: 'n-deep', lineClass: 'bd-line' },
+                                { id: 'sparksql', label: 'Spark SQL', tip: 'Consultas estruturadas', cls: 'n-deep', lineClass: 'bd-line' },
+                                { id: 'mllib', label: 'MLlib', tip: 'Biblioteca de Machine Learning', cls: 'n-deep', lineClass: 'bd-line' }
+                            ]
+                        },
+                        { id: 'kafka', label: 'Kafka', tip: 'Streaming de dados em tempo real', cls: 'n-bd-leaf', lineClass: 'bd-line' },
+                        { id: 'nosql', label: 'NoSQL', tip: 'MongoDB, Cassandra, etc.', cls: 'n-bd-leaf', lineClass: 'bd-line' }
+                    ]
+                },
+                { id: 'aplicacoes', label: 'Aplicacoes', tip: 'Usos praticos do Big Data', cls: 'n-bd-sub', lineClass: 'bd-line',
+                    children: [
+                        { id: 'ml', label: 'Machine Learning', tip: 'Aprendizado de maquina', cls: 'n-bd-leaf', lineClass: 'bd-line' },
+                        { id: 'preditiva', label: 'Analise Preditiva', tip: 'Previsao de tendencias', cls: 'n-bd-leaf', lineClass: 'bd-line' },
+                        { id: 'iot', label: 'IoT', tip: 'Internet das Coisas', cls: 'n-bd-leaf', lineClass: 'bd-line' },
+                        { id: 'redes', label: 'Redes Sociais', tip: 'Analise de sentimentos', cls: 'n-bd-leaf', lineClass: 'bd-line' }
+                    ]
+                },
+                { id: 'desafios', label: 'Desafios', tip: 'Problemas e obstaculos', cls: 'n-bd-sub', lineClass: 'bd-line',
+                    children: [
+                        { id: 'armazenamento', label: 'Armazenamento', tip: 'Capacidade e custo de storage', cls: 'n-bd-leaf', lineClass: 'bd-line' },
+                        { id: 'processamento', label: 'Processamento', tip: 'Poder computacional necessario', cls: 'n-bd-leaf', lineClass: 'bd-line' },
+                        { id: 'seguranca', label: 'Seguranca', tip: 'Protecao dos dados', cls: 'n-bd-leaf', lineClass: 'bd-line' },
+                        { id: 'privacidade', label: 'Privacidade', tip: 'LGPD e regulamentacoes', cls: 'n-bd-leaf', lineClass: 'bd-line' }
+                    ]
+                }
+            ]
+        },
+        { id: 'estruturas', label: 'Estruturas de Dados', tip: 'Organizacao e armazenamento de dados', cls: 'n-estruturas', lineClass: 'root-line',
+            children: [
+                { id: 'lineares', label: 'Lineares', tip: 'Elementos em sequencia', cls: 'n-ed-sub', lineClass: 'ed-line',
+                    children: [
+                        { id: 'arrays', label: 'Arrays', tip: 'Colecao de elementos com indice', cls: 'n-ed-leaf', lineClass: 'ed-line',
+                            children: [
+                                { id: 'estaticos', label: 'Estaticos', tip: 'Tamanho fixo em memoria', cls: 'n-deep', lineClass: 'ed-line' },
+                                { id: 'dinamicos', label: 'Dinamicos', tip: 'Tamanho variavel (ArrayList)', cls: 'n-deep', lineClass: 'ed-line' }
+                            ]
+                        },
+                        { id: 'listas', label: 'Listas Ligadas', tip: 'Nos conectados por ponteiros', cls: 'n-ed-leaf', lineClass: 'ed-line',
+                            children: [
+                                { id: 'simples', label: 'Simplesmente Ligada', tip: 'Ponteiro para o proximo', cls: 'n-deep', lineClass: 'ed-line' },
+                                { id: 'dupla', label: 'Duplamente Ligada', tip: 'Ponteiros anterior e proximo', cls: 'n-deep', lineClass: 'ed-line' },
+                                { id: 'circular2', label: 'Circular', tip: 'Ultimo aponta para o primeiro', cls: 'n-deep', lineClass: 'ed-line' }
+                            ]
+                        },
+                        { id: 'pilhas', label: 'Pilhas (Stack)', tip: 'LIFO - Last In, First Out', cls: 'n-ed-leaf', lineClass: 'ed-line',
+                            children: [
+                                { id: 'pushpop', label: 'Push / Pop', tip: 'Operacoes basicas', cls: 'n-deep', lineClass: 'ed-line' },
+                                { id: 'callstack', label: 'Call Stack', tip: 'Pilha de chamadas de funcoes', cls: 'n-deep', lineClass: 'ed-line' }
+                            ]
+                        },
+                        { id: 'filas', label: 'Filas (Queue)', tip: 'FIFO - First In, First Out', cls: 'n-ed-leaf', lineClass: 'ed-line',
+                            children: [
+                                { id: 'enqdeq', label: 'Enqueue / Dequeue', tip: 'Operacoes basicas', cls: 'n-deep', lineClass: 'ed-line' },
+                                { id: 'prioridade', label: 'Fila de Prioridade', tip: 'Elementos por prioridade', cls: 'n-deep', lineClass: 'ed-line' },
+                                { id: 'deque', label: 'Deque', tip: 'Fila de dupla extremidade', cls: 'n-deep', lineClass: 'ed-line' }
+                            ]
+                        }
+                    ]
+                },
+                { id: 'naolineares', label: 'Nao Lineares', tip: 'Elementos com relacoes complexas', cls: 'n-ed-sub', lineClass: 'ed-line',
+                    children: [
+                        { id: 'arvores', label: 'Arvores', tip: 'Estrutura hierarquica', cls: 'n-ed-leaf', lineClass: 'ed-line',
+                            children: [
+                                { id: 'binaria', label: 'Arvore Binaria', tip: 'Maximo 2 filhos por no', cls: 'n-deep', lineClass: 'ed-line' },
+                                { id: 'bst', label: 'BST', tip: 'Arvore Binaria de Busca', cls: 'n-deep', lineClass: 'ed-line' },
+                                { id: 'avl', label: 'AVL', tip: 'Arvore balanceada', cls: 'n-deep', lineClass: 'ed-line' },
+                                { id: 'btree', label: 'B-Tree', tip: 'Usada em bancos de dados', cls: 'n-deep', lineClass: 'ed-line' }
+                            ]
+                        },
+                        { id: 'grafos', label: 'Grafos', tip: 'Vertices e arestas', cls: 'n-ed-leaf', lineClass: 'ed-line',
+                            children: [
+                                { id: 'dirigidos', label: 'Direcionados', tip: 'Arestas com direcao', cls: 'n-deep', lineClass: 'ed-line' },
+                                { id: 'naodirigidos', label: 'Nao Direcionados', tip: 'Arestas bidirecionais', cls: 'n-deep', lineClass: 'ed-line' },
+                                { id: 'bfsdfs', label: 'BFS / DFS', tip: 'Algoritmos de busca', cls: 'n-deep', lineClass: 'ed-line' }
+                            ]
+                        }
+                    ]
+                },
+                { id: 'hash', label: 'Tabelas Hash', tip: 'Acesso O(1) em media', cls: 'n-ed-sub', lineClass: 'ed-line',
+                    children: [
+                        { id: 'funchash', label: 'Funcao Hash', tip: 'Mapeia chaves para indices', cls: 'n-ed-leaf', lineClass: 'ed-line' },
+                        { id: 'colisoes', label: 'Colisoes', tip: 'Chaining e Open Addressing', cls: 'n-ed-leaf', lineClass: 'ed-line' },
+                        { id: 'dicionarios', label: 'Dicionarios', tip: 'Python, Java, etc.', cls: 'n-ed-leaf', lineClass: 'ed-line' }
+                    ]
+                },
+                { id: 'heaps', label: 'Heaps', tip: 'Arvore binaria quase completa', cls: 'n-ed-sub', lineClass: 'ed-line',
+                    children: [
+                        { id: 'minheap', label: 'Min-Heap', tip: 'Raiz com menor valor', cls: 'n-ed-leaf', lineClass: 'ed-line' },
+                        { id: 'maxheap', label: 'Max-Heap', tip: 'Raiz com maior valor', cls: 'n-ed-leaf', lineClass: 'ed-line' },
+                        { id: 'heapsort', label: 'Heap Sort', tip: 'Algoritmo O(n log n)', cls: 'n-ed-leaf', lineClass: 'ed-line' }
+                    ]
+                }
+            ]
+        }
+    ]
+};
+var CX = 3000, CY = 2000;
+var nodeElements = {}, lineElements = {}, nodePositions = {}, expandedState = {};
+var scale = 1, panX = 0, panY = 0;
+var isDragging = false, dragStartX, dragStartY, panStartX, panStartY;
+var container = document.getElementById('canvas-container');
+var mindmap = document.getElementById('mindmap');
+var svg = document.getElementById('lines');
+function countVisibleLeaves(node) {
+    if (!node.children || node.children.length === 0 || expandedState[node.id] === false) return 1;
+    var total = 0;
+    for (var i = 0; i < node.children.length; i++) total += countVisibleLeaves(node.children[i]);
+    return Math.max(total, 1);
+}
+function calcLayout(node, cx, cy, angleStart, angleEnd, radius, depth) {
+    nodePositions[node.id] = { x: cx, y: cy };
+    if (!node.children || node.children.length === 0) return;
+    if (expandedState[node.id] === false) return;
+    var n = node.children.length;
+    var totalLeaves = 0;
+    var leafCounts = [];
+    for (var i = 0; i < n; i++) {
+        var lc = countVisibleLeaves(node.children[i]);
+        leafCounts.push(lc);
+        totalLeaves += lc;
+    }
+    var totalAngle = angleEnd - angleStart;
+    var minAnglePerChild = 0.35;
+    var neededAngle = n * minAnglePerChild;
+    if (neededAngle > totalAngle) totalAngle = neededAngle;
+    var currentAngle = angleStart;
+    for (var i = 0; i < n; i++) {
+        var childShare = totalAngle * (leafCounts[i] / totalLeaves);
+        if (childShare < minAnglePerChild) childShare = minAnglePerChild;
+        var angle = currentAngle + childShare / 2;
+        var childX = cx + radius * Math.cos(angle);
+        var childY = cy + radius * Math.sin(angle);
+        var subRadius = radius * 0.82;
+        calcLayout(node.children[i], childX, childY, angle - childShare / 2, angle + childShare / 2, subRadius, depth + 1);
+        currentAngle += childShare;
+    }
+}
+function createNodeElement(node, parentId) {
+    var el = document.createElement('div');
+    el.className = 'node ' + node.cls;
+    el.id = 'node-' + node.id;
+    el.innerHTML = node.label.replace(/\n/g, '<br>');
+    if (node.tip) {
+        var tipEl = document.createElement('span');
+        tipEl.className = 'tip';
+        tipEl.textContent = node.tip;
+        el.appendChild(tipEl);
+    }
+    if (node.children && node.children.length > 0) {
+        var ind = document.createElement('span');
+        ind.className = 'indicator';
+        ind.textContent = '+';
+        el.appendChild(ind);
+        (function(nid) {
+            el.addEventListener('click', function(e) { e.stopPropagation(); toggleExpand(nid); });
+        })(node.id);
+    }
+    mindmap.appendChild(el);
+    nodeElements[node.id] = el;
+    if (parentId) {
+        var line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        line.classList.add('connector');
+        if (node.lineClass) line.classList.add(node.lineClass);
+        line.id = 'line-' + node.id;
+        svg.appendChild(line);
+        lineElements[node.id] = line;
+    }
+    if (node.children) {
+        for (var i = 0; i < node.children.length; i++) {
+            createNodeElement(node.children[i], node.id);
+        }
+    }
+}
+function positionNodes(node, parentId) {
+    var pos = nodePositions[node.id];
+    var el = nodeElements[node.id];
+    if (!pos || !el) return;
+    var isVis = isNodeVisible(node.id);
+    if (isVis) {
+        el.classList.remove('hidden-node');
+        el.style.left = (pos.x - el.offsetWidth / 2) + 'px';
+        el.style.top = (pos.y - el.offsetHeight / 2) + 'px';
+        if (expandedState[node.id] !== false && node.children && node.children.length > 0) {
+            el.classList.add('expanded');
+            var ind = el.querySelector('.indicator');
+            if (ind) ind.textContent = '\u2212';
+        } else {
+            el.classList.remove('expanded');
+            var ind2 = el.querySelector('.indicator');
+            if (ind2) ind2.textContent = '+';
+        }
+    } else {
+        el.classList.add('hidden-node');
+    }
+    if (parentId && lineElements[node.id]) {
+        var parentPos = nodePositions[parentId];
+        var line = lineElements[node.id];
+        if (isVis && parentPos) {
+            line.classList.remove('line-hidden');
+            var dx = pos.x - parentPos.x;
+            var dy = pos.y - parentPos.y;
+            line.setAttribute('d',
+                'M' + parentPos.x + ',' + parentPos.y +
+                ' C' + (parentPos.x + dx * 0.4) + ',' + (parentPos.y + dy * 0.1) +
+                ' ' + (parentPos.x + dx * 0.6) + ',' + (parentPos.y + dy * 0.9) +
+                ' ' + pos.x + ',' + pos.y
+            );
+        } else {
+            line.classList.add('line-hidden');
+        }
+    }
+    if (node.children) {
+        for (var i = 0; i < node.children.length; i++) {
+            positionNodes(node.children[i], node.id);
+        }
+    }
+}
+function isNodeVisible(nodeId) {
+    var path = getAncestorPath(nodeId);
+    for (var i = 0; i < path.length - 1; i++) {
+        if (expandedState[path[i]] === false) return false;
+    }
+    return true;
+}
+function getAncestorPath(nodeId) {
+    var result = [];
+    function find(node, target, cp) {
+        cp.push(node.id);
+        if (node.id === target) { result = cp.slice(); return true; }
+        if (node.children) {
+            for (var i = 0; i < node.children.length; i++) {
+                if (find(node.children[i], target, cp.slice())) return true;
+            }
+        }
+        return false;
+    }
+    find(mindmapData, nodeId, []);
+    return result;
+}
+function toggleExpand(nodeId) {
+    expandedState[nodeId] = expandedState[nodeId] === false ? true : false;
+    refresh();
+}
+function expandAll() {
+    forEachNode(mindmapData, function(n) {
+        if (n.children && n.children.length > 0) expandedState[n.id] = true;
+    });
+    refresh();
+}
+function collapseAll() {
+    forEachNode(mindmapData, function(n) {
+        if (n.children && n.children.length > 0 && n.id !== 'root') expandedState[n.id] = false;
+    });
+    refresh();
+}
+function forEachNode(node, fn) {
+    fn(node);
+    if (node.children) {
+        for (var i = 0; i < node.children.length; i++) forEachNode(node.children[i], fn);
+    }
+}
+function refresh() {
+    nodePositions['root'] = { x: CX, y: CY };
+    calcLayout(mindmapData.children[0], CX - 400, CY, Math.PI * 0.5, Math.PI * 1.5, 350, 2);
+    nodePositions['bigdata'] = { x: CX - 400, y: CY };
+    calcLayout(mindmapData.children[1], CX + 400, CY, -Math.PI * 0.5, Math.PI * 0.5, 350, 2);
+    nodePositions['estruturas'] = { x: CX + 400, y: CY };
+    positionNodes(mindmapData, null);
+}
+function updateTransform() {
+    mindmap.style.transform = 'translate(' + panX + 'px,' + panY + 'px) scale(' + scale + ')';
+    document.getElementById('zoom-info').textContent = 'Zoom: ' + Math.round(scale * 100) + '%';
+}
+function resetView() {
+    scale = 1;
+    panX = -CX + window.innerWidth / 2;
+    panY = -CY + window.innerHeight / 2;
+    updateTransform();
+}
+container.addEventListener('mousedown', function(e) {
+    if (e.target.closest('.node')) return;
+    isDragging = true;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    panStartX = panX;
+    panStartY = panY;
+    container.classList.add('dragging');
+});
+window.addEventListener('mousemove', function(e) {
+    if (!isDragging) return;
+    panX = panStartX + (e.clientX - dragStartX);
+    panY = panStartY + (e.clientY - dragStartY);
+    updateTransform();
+});
+window.addEventListener('mouseup', function() {
+    isDragging = false;
+    container.classList.remove('dragging');
+});
+container.addEventListener('wheel', function(e) {
+    e.preventDefault();
+    var d = e.deltaY > 0 ? 0.9 : 1.1;
+    var ns = Math.min(3, Math.max(0.2, scale * d));
+    var r = container.getBoundingClientRect();
+    var mx = e.clientX - r.left;
+    var my = e.clientY - r.top;
+    panX = mx - (mx - panX) * (ns / scale);
+    panY = my - (my - panY) * (ns / scale);
+    scale = ns;
+    updateTransform();
+}, { passive: false });
+var lastTouchDist = 0;
+container.addEventListener('touchstart', function(e) {
+    if (e.touches.length === 1 && !e.target.closest('.node')) {
+        isDragging = true;
+        dragStartX = e.touches[0].clientX;
+        dragStartY = e.touches[0].clientY;
+        panStartX = panX;
+        panStartY = panY;
+    } else if (e.touches.length === 2) {
+        lastTouchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+        );
+    }
+}, { passive: false });
+container.addEventListener('touchmove', function(e) {
+    e.preventDefault();
+    if (e.touches.length === 1 && isDragging) {
+        panX = panStartX + (e.touches[0].clientX - dragStartX);
+        panY = panStartY + (e.touches[0].clientY - dragStartY);
+        updateTransform();
+    } else if (e.touches.length === 2) {
+        var dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+        );
+        scale = Math.min(3, Math.max(0.2, scale * (dist / lastTouchDist)));
+        lastTouchDist = dist;
+        updateTransform();
+    }
+}, { passive: false });
+container.addEventListener('touchend', function() { isDragging = false; });
+function init() {
+    expandedState['root'] = true;
+    expandedState['bigdata'] = true;
+    expandedState['estruturas'] = true;
+    var l2ids = ['conceito', 'tecnologias', 'aplicacoes', 'desafios', 'lineares', 'naolineares', 'hash', 'heaps'];
+    for (var i = 0; i < l2ids.length; i++) expandedState[l2ids[i]] = true;
+    forEachNode(mindmapData, function(n) {
+        if (!(n.id in expandedState) && n.children && n.children.length > 0) expandedState[n.id] = false;
+    });
+    createNodeElement(mindmapData, null);
+    refresh();
+    resetView();
+}
+init();
+</script>
+</body>
+</html>
